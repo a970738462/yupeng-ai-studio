@@ -5,14 +5,17 @@ HF Space 开源模型工作台（ZeroGPU / Gradio）
   1. 对话助手：Qwen/Qwen2.5-1.5B-Instruct（Apache-2.0，GPU 推理）
   2. 漫剧关键帧：black-forest-labs/FLUX.1-schnell（Apache-2.0，文生图）
      —— 显存紧张时可切换为 stabilityai/sdxl-turbo（6~8GB，许可见其 RAIL）
+  3. 漫剧片段：Lightricks/LTX-Video（轻量开源文生视频，短样片）
+  4. AI 配音：edge-tts（中文/多语种 TTS，CPU 可跑，调在线语音服务）
 
 保留接入位（重模型，免费额度仅适合短样片）：
-  3. 数字人口播：SadTalker 照片+音频对口型
-  4. 漫剧片段：轻量文生/图生视频
+  5. 数字人口播：SadTalker 照片+音频对口型
 
 注意：ZeroGPU 按请求分配、有每日时长配额；本 Space 不能做 7×24 直播数字人。
 """
 
+import os
+import tempfile
 import torch
 import gradio as gr
 
@@ -21,6 +24,18 @@ CHAT_MODEL_ID = "Qwen/Qwen2.5-1.5B-Instruct"
 # 图像模型：默认 FLUX.1-schnell（Apache-2.0，约 12GB 显存）；省显存可换 "stabilityai/sdxl-turbo"
 IMAGE_MODEL_ID = "black-forest-labs/FLUX.1-schnell"
 IMAGE_IS_TURBO = IMAGE_MODEL_ID == "stabilityai/sdxl-turbo"
+# 视频模型：LTX-Video 轻量蒸馏；如显存/额度紧张可在 HF 页确认更小的蒸馏 revision
+VIDEO_MODEL_ID = "Lightricks/LTX-Video"
+
+# 配音可选语音（edge-tts）；中文优先，其余为多语种示例
+VOICE_CHOICES = [
+    "zh-CN-XiaoxiaoNeural",   # 女 · 温暖亲切
+    "zh-CN-YunxiNeural",      # 男 · 年轻自然
+    "zh-CN-YunyangNeural",    # 男 · 新闻播报
+    "zh-CN-XiaoyiNeural",     # 女 · 知性优雅
+    "en-US-JennyNeural",      # 女 · 英文
+    "en-US-GuyNeural",        # 男 · 英文
+]
 
 _DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 _CACHE = {}
@@ -51,6 +66,18 @@ def _image_pipe():
         pipe = pipe.to(_DEVICE)
         _CACHE["image"] = pipe
     return _CACHE["image"]
+
+
+def _video_pipe():
+    """懒加载 LTX 文生视频流水线。"""
+    if "video" not in _CACHE:
+        from diffusers import LTXPipeline
+
+        dtype = torch.bfloat16 if _DEVICE == "cuda" else torch.float32
+        pipe = LTXPipeline.from_pretrained(VIDEO_MODEL_ID, torch_dtype=dtype)
+        pipe = pipe.to(_DEVICE)
+        _CACHE["video"] = pipe
+    return _CACHE["video"]
 
 
 # ===== 1. 对话助手（真实开源 LLM）=====
@@ -110,7 +137,52 @@ def generate_image(prompt, negative, width, height, steps, seed):
         return None, f"图像模型加载或推理失败：{type(e).__name__}: {e}"
 
 
-# ===== 3. 数字人口播（SadTalker 接入位，重模型）=====
+# ===== 3. 漫剧片段（真实开源 LTX 文生视频）=====
+def render_video(prompt, resolution, seconds, steps, seed):
+    if not prompt.strip():
+        return None, "请输入画面提示词。"
+    try:
+        from diffusers.utils import export_to_video
+
+        pipe = _video_pipe()
+        fps = 24
+        num_frames = min(int(seconds) * fps, 81)  # 免费额度下限制帧数，先出短样片
+        width, height = (768, 512) if resolution == "横屏 480p" else (512, 768)
+        generator = torch.Generator(device=_DEVICE).manual_seed(int(seed))
+        out = pipe(
+            prompt=prompt,
+            negative_prompt="blurry, low quality, distorted, watermark",
+            width=width,
+            height=height,
+            num_frames=num_frames,
+            num_inference_steps=int(steps),
+            guidance_scale=3.0,
+            generator=generator,
+        )
+        frames = out.frames[0]
+        video_path = os.path.join(tempfile.gettempdir(), "ltx_clip.mp4")
+        export_to_video(frames, video_path, fps=fps)
+        return video_path, f"已用 {VIDEO_MODEL_ID} 生成 {num_frames} 帧短样片（{width}×{height}）。"
+    except Exception as e:
+        return None, f"视频模型加载或推理失败：{type(e).__name__}: {e}"
+
+
+# ===== 4. AI 配音（edge-tts，CPU 可跑）=====
+def tts_speech(text, voice, rate):
+    if not text.strip():
+        return None, "请输入要配音的文本。"
+    try:
+        import edge_tts
+
+        out_path = os.path.join(tempfile.gettempdir(), "tts_voice.mp3")
+        communicate = edge_tts.Communicate(text, voice, rate=rate)
+        communicate.save_sync(out_path)
+        return out_path, f"已用 {voice} 生成配音（语速 {rate}）。"
+    except Exception as e:
+        return None, f"配音生成失败：{type(e).__name__}: {e}"
+
+
+# ===== 5. 数字人口播（SadTalker 接入位，重模型）=====
 def render_talker(source_image, audio, size, batch_size, use_enhancer, still_mode):
     """TODO 接入 SadTalker：
     1. 克隆仓库与权重到 Space（或从 HF Hub 拉取）；
@@ -130,24 +202,10 @@ def render_talker(source_image, audio, size, batch_size, use_enhancer, still_mod
     )
 
 
-# ===== 4. 漫剧片段（视频模型接入位，重模型）=====
-def render_video(prompt, image, resolution, seconds):
-    """TODO 接入轻量文生/图生视频模型（如 Wan2.1-1.3B 量化版）：
-    先 480p、短片段，权重从 HF Hub 拉取；720p 与大参数模型免费额度跑不动。
-    """
-    if not prompt.strip():
-        return None, "请输入画面提示词。"
-    return None, (
-        "漫剧片段推理占位已就绪。参数："
-        f"分辨率 {resolution}，时长约 {seconds} 秒。\n"
-        "接入轻量视频模型后此处返回片段 MP4；免费额度仅够短样片验证。"
-    )
-
-
 with gr.Blocks(title="开源 AI 内容工作台") as demo:
     gr.Markdown(
         "## 开源 AI 内容工作台\n"
-        "对话与关键帧已接入开源模型真实推理；数字人、视频为离线样片接入位。"
+        "对话、关键帧、漫剧片段与配音已接入可运行链路；数字人为离线样片接入位。"
         "免费 ZeroGPU 仅适合短样片，不支持 7×24 直播。"
     )
 
@@ -184,7 +242,37 @@ with gr.Blocks(title="开源 AI 内容工作台") as demo:
         img_msg = gr.Textbox(label="状态", lines=2)
         img_btn.click(generate_image, [img_prompt, img_neg, img_width, img_height, img_steps, img_seed], [img_out, img_msg])
 
-    # --- Tab 3：数字人口播 ---
+    # --- Tab 3：漫剧片段 ---
+    with gr.Tab("漫剧片段"):
+        gr.Markdown(f"模型：`{VIDEO_MODEL_ID}`（轻量开源文生视频，免费额度仅出短样片）")
+        video_prompt = gr.Textbox(label="画面提示词", lines=3, placeholder="例：少女在天台转身，发丝飘动，城市夜景灯光闪烁")
+        with gr.Row():
+            video_res = gr.Dropdown(["竖屏 480p", "横屏 480p"], value="竖屏 480p", label="分辨率")
+            video_sec = gr.Slider(2, 5, value=3, step=1, label="时长（秒，上限受额度限制）")
+            video_steps = gr.Slider(4, 30, value=20, step=1, label="采样步数")
+            video_seed = gr.Number(value=42, label="Seed")
+        video_btn = gr.Button("生成片段", variant="primary")
+        video_out = gr.Video(label="生成结果")
+        video_msg = gr.Textbox(label="状态", lines=3)
+        video_btn.click(
+            render_video,
+            [video_prompt, video_res, video_sec, video_steps, video_seed],
+            [video_out, video_msg],
+        )
+
+    # --- Tab 4：AI 配音 ---
+    with gr.Tab("AI 配音"):
+        gr.Markdown("edge-tts 在线语音合成，CPU 可跑；选中文/多语种音色，生成 MP3。")
+        tts_text = gr.Textbox(label="配音文本", lines=4, placeholder="把漫剧旁白或口播文案贴在这里……")
+        with gr.Row():
+            tts_voice = gr.Dropdown(VOICE_CHOICES, value=VOICE_CHOICES[0], label="音色")
+            tts_rate = gr.Dropdown(["-20%", "-10%", "+0%", "+10%", "+20%"], value="+0%", label="语速")
+        tts_btn = gr.Button("生成配音", variant="primary")
+        tts_out = gr.Audio(label="配音结果", type="filepath")
+        tts_msg = gr.Textbox(label="状态", lines=2)
+        tts_btn.click(tts_speech, [tts_text, tts_voice, tts_rate], [tts_out, tts_msg])
+
+    # --- Tab 5：数字人口播 ---
     with gr.Tab("数字人口播"):
         with gr.Row():
             talker_img = gr.Image(label="正面照片（人脸清晰）", type="filepath")
@@ -203,26 +291,12 @@ with gr.Blocks(title="开源 AI 内容工作台") as demo:
             [talker_video, talker_msg],
         )
 
-    # --- Tab 4：漫剧片段 ---
-    with gr.Tab("漫剧片段"):
-        video_prompt = gr.Textbox(label="画面提示词", lines=3)
-        with gr.Row():
-            video_image = gr.Image(label="参考图（图生视频，可选）", type="filepath")
-            video_res = gr.Dropdown(["480p", "720p"], value="480p", label="分辨率")
-            video_sec = gr.Slider(2, 8, value=5, step=1, label="时长（秒）")
-        video_btn = gr.Button("生成片段", variant="primary")
-        video_out = gr.Video(label="生成结果")
-        video_msg = gr.Textbox(label="状态", lines=3)
-        video_btn.click(
-            render_video,
-            [video_prompt, video_image, video_res, video_sec],
-            [video_out, video_msg],
-        )
-
     gr.Markdown(
         "### 显存与许可提醒\n"
         "- 对话 1.5B：BF16 权重约 3GB，量化后更低；ZeroGPU 可承载。\n"
         "- 图像 FLUX.1-schnell：约 12GB 显存；省显存可在代码顶部切到 SDXL-Turbo（6~8GB）。\n"
+        "- 视频 LTX-Video：短片段、480p；长片段/720p 与 14B+ 模型免费额度跑不动。\n"
+        "- 配音 edge-tts 为在线语音服务，非本地权重模型；商用前核对其使用条款。\n"
         "- 数字人/视频：免费额度仅够短样片；商用前核对各模型 LICENSE。"
     )
 
