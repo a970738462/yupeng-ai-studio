@@ -1,0 +1,7 @@
+gradio==5.9.1
+transformers==4.47.1
+accelerate==1.2.1
+diffusers==0.32.2
+safetensors==0.4.5
+huggingface_hub==0.27.1
+# torch / CUDA 由 Space 基础镜像提供，不在此写死版本
