@@ -58,7 +58,13 @@ new-chat-2/
 
 ## 三、部署开源模型工作台（Hugging Face Space）
 
-1. HF → **New Space** → SDK 选 **Gradio** → 硬件选 **ZeroGPU**。
+> 2026-12 政策（以 HF 后台为准）：**Static Space** 纯前端、免费立即可建；**Gradio/Docker 跑在 CPU Basic 上创建需 PRO**（个人约 $9/月）。免费个人账号在**邮箱已验证 + 注册满 30 天、状态良好**的前提下，最多可建 **2 个 ZeroGPU Gradio Space**；ZeroGPU 按请求分配共享 GPU、访客每日有免费配额、可能排队或休眠。
+>
+> 当前账号 `yupengstudio` 为 2026-12-15 新注册，未满 30 天，新建页 Gradio/Docker 置灰（Paid），ZeroGPU 入口暂未开放。`hf-space/` 代码已备齐，待账号达标后再建 Space，当前先不创建无算力的 Static 空壳。
+
+达标后的部署步骤：
+
+1. HF → **New Space** → SDK 选 **Gradio** → 硬件选 **ZeroGPU**（免费账号上限 2 个）。
 2. 上传 `hf-space/` 内 `app.py`、`requirements.txt`。
 3. 构建完成后 **Restart**，通过 Space 子域访问；首次进对话/出图/视频 Tab 会下载权重。
 4. 数字人为接入位，见 `hf-space/README.md` 与 `app.py` 内 TODO 注释。
@@ -95,12 +101,13 @@ Render 免费档内存 512MB，不在进程内直接加载权重。后端接开�
 | 能力 | 免费是否可做 | 说明 |
 |---|---|---|
 | 落地页静态站 | ✅ | Cloudflare Pages 免费带宽 |
-| 选品后端 / 接外部 API | ✅ | Render 免费档会休眠，内存 512MB |
-| 开源对话 LLM（1.5B） | ✅ | Space ZeroGPU 上跑 Qwen2.5-1.5B |
-| 开源文生图（关键帧） | ✅ | Space ZeroGPU 上跑 FLUX.1-schnell / SDXL-Turbo |
-| 选品小模型后端本地推理 | ⚠️ | Render 免费档跑不动，需另备算力机 |
-| 漫剧/数字人离线短样片 | ⚠️ | 免费 GPU 额度有限，不能量产 |
+| 选品后端 / 接外部 API | ✅ | Render 免费档：512MB / 共享 CPU，空闲 15 分钟休眠、月 750 实例小时，免信用卡 |
+| 开源对话 LLM（1.5B） | ⚠️ 受限 | 满 30 天 + 邮箱验证后，可在 2 个 ZeroGPU Gradio Space 上跑 Qwen2.5-1.5B；新账号当前不可建 |
+| 开源文生图（关键帧） | ⚠️ 受限 | 同上 ZeroGPU 额度内跑 FLUX.1-schnell / SDXL-Turbo；免费共享 GPU 有配额与排队 |
+| 选品小模型后端本地推理 | ⚠️ | Render 免费档跑不动权重，需另备算力机或走外部免费 API |
+| 漫剧/数字人离线短样片 | ⚠️ | 免费 GPU 额度有限、会话制，不能量产 |
 | 7×24 直播数字人 | ❌ | 需常驻 GPU + 推流通道，免费档不具备 |
+| 自托管开源大模型常驻线上服务 | ❌ | 免费无常驻 GPU；可行替代为本机 Ollama/llama.cpp、Colab/Kaggle 临时会话，或付费按需 GPU |
 
 ## 六、商用提醒
 
