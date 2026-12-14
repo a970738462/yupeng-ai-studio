@@ -18,6 +18,8 @@
 
 ## 部署步骤（后台位置）
 
+> 前置条件：免费个人账号需**邮箱已验证 + 注册满 30 天**，新建页才会出现可选中的 Gradio / ZeroGPU；新账号当前 Gradio/Docker 置灰（Paid），需等达标或升级 PRO。
+
 1. 登录 Hugging Face → 右上角 **New → Space**。
 2. 填写 Space 名；SDK 选 **Gradio**；硬件选 **ZeroGPU**（免费个人账号最多 2 个 ZeroGPU Space）。
 3. 上传本目录 `app.py`、`requirements.txt` 到 Space 仓库（网页上传或 git push）。
