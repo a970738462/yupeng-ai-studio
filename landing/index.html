@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Yupeng AI Studio — AI 选品 · 漫剧 · 数字人内容工作台</title>
+  <meta name="description" content="免费起步的 AI 内容工作台：产品选品分析、AI 漫剧片段、数字人口播样片，落地页可直接部署到 Cloudflare Pages。" />
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --bg-soft: #12161f;
+      --card: #171c27;
+      --line: #262e3d;
+      --text: #e8ecf3;
+      --muted: #9aa6b8;
+      --accent: #7c5cff;
+      --accent-2: #22d3ee;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --radius: 16px;
+      --max: 1120px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    a { color: inherit; text-decoration: none; }
+    .wrap { max-width: var(--max); margin: 0 auto; padding: 0 20px; }
+
+    header {
+      position: sticky; top: 0; z-index: 20;
+      background: rgba(11, 14, 20, 0.85);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line);
+    }
+    .nav { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+    .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+    .nav-links { display: flex; gap: 24px; font-size: 14px; color: var(--muted); }
+    .nav-links a:hover { color: var(--text); }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 11px 18px; border-radius: 12px; font-size: 15px; font-weight: 600;
+      border: 1px solid transparent; cursor: pointer; transition: transform .15s ease, opacity .15s ease;
+    }
+    .btn:hover { transform: translateY(-1px); }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-ghost { border-color: var(--line); color: var(--text); background: transparent; }
+    .btn-sm { padding: 8px 14px; font-size: 13px; border-radius: 10px; }
+
+    .hero { padding: 80px 0 56px; text-align: center; }
+    .hero .tag {
+      display: inline-block; padding: 6px 14px; border: 1px solid var(--line);
+      border-radius: 999px; color: var(--muted); font-size: 13px; margin-bottom: 22px;
+    }
+    .hero h1 { font-size: clamp(30px, 5vw, 48px); line-height: 1.2; letter-spacing: -0.5px; margin-bottom: 18px; }
+    .hero h1 .grad {
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .hero p.sub { max-width: 640px; margin: 0 auto 30px; color: var(--muted); font-size: 17px; }
+    .hero-actions { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+
+    section { padding: 56px 0; }
+    .sec-title { font-size: 26px; margin-bottom: 8px; }
+    .sec-sub { color: var(--muted); margin-bottom: 32px; }
+    .grid { display: grid; gap: 20px; }
+    .grid-3 { grid-template-columns: repeat(3, 1fr); }
+    .card {
+      background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+      padding: 24px;
+    }
+    .card .icon {
+      width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+      background: rgba(124, 92, 255, 0.15); font-size: 20px; margin-bottom: 16px;
+    }
+    .card h3 { font-size: 17px; margin-bottom: 8px; }
+    .card p { color: var(--muted); font-size: 14px; }
+    .badge { display: inline-block; font-size: 12px; padding: 3px 10px; border-radius: 999px; margin-top: 12px; }
+    .badge-free { background: rgba(52, 211, 153, 0.15); color: var(--ok); }
+    .badge-demo { background: rgba(251, 191, 36, 0.15); color: var(--warn); }
+
+    .panel { background: var(--bg-soft); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+    input, select, textarea {
+      width: 100%; background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+      color: var(--text); padding: 11px 12px; font-size: 14px; font-family: inherit;
+    }
+    textarea { min-height: 96px; resize: vertical; }
+    .result { margin-top: 20px; padding: 18px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); display: none; }
+    .result.show { display: block; }
+    .score { font-size: 32px; font-weight: 700; color: var(--accent-2); }
+    .result ul { margin: 10px 0 0 18px; color: var(--muted); font-size: 14px; }
+    .hint { color: var(--muted); font-size: 12px; margin-top: 10px; }
+
+    .faq-item { border-bottom: 1px solid var(--line); padding: 18px 0; }
+    .faq-item h4 { font-size: 15px; margin-bottom: 6px; }
+    .faq-item p { color: var(--muted); font-size: 14px; }
+
+    footer { padding: 32px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+    .foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+
+    @media (max-width: 860px) {
+      .grid-3 { grid-template-columns: 1fr; }
+      .form-row { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="#top"><span class="dot"></span><span>Yupeng AI Studio</span></a>
+      <nav class="nav-links">
+        <a href="#features">能力</a>
+        <a href="#picker">选品分析</a>
+        <a href="#faq">说明</a>
+      </nav>
+      <a class="btn btn-primary btn-sm" href="#picker">试用选品</a>
+    </div>
+  </header>
+
+  <section class="hero" id="top">
+    <div class="wrap">
+      <span class="tag">免费起步 · 可部署到自有域名</span>
+      <h1>把 AI 选品、漫剧样片与数字人口播<br /><span class="grad">放进同一个内容工作台</span></h1>
+      <p class="sub">面向投流承接与内容试产：先在免费环境跑通选品分析与落地页，AI 漫剧、数字人以离线样片方式验证流程，再按需扩到付费算力。</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#picker">免费试选品</a>
+        <a class="btn btn-ghost" href="#features">查看能力</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+      <h2 class="sec-title">能力一览</h2>
+      <p class="sec-sub">哪些在免费环境可跑，哪些仅作样片验证，页面内已标注。</p>
+      <div class="grid grid-3">
+        <div class="card">
+          <div class="icon">🔎</div>
+          <h3>产品选品分析</h3>
+          <p>输入产品标题、品类、价格与卖点，后端输出评分、卖点与风险点；可对接外部大模型 API 增强判断。</p>
+          <span class="badge badge-free">免费环境可跑</span>
+        </div>
+        <div class="card">
+          <div class="icon">🎞️</div>
+          <h3>AI 漫剧片段</h3>
+          <p>文生视频 / 图生视频样片流程，使用轻量开源模型在免费 GPU 额度内出短片段，用于验证分镜与提示词。</p>
+          <span class="badge badge-demo">离线样片 · 非量产</span>
+        </div>
+        <div class="card">
+          <div class="icon">🧑‍🎤</div>
+          <h3>数字人口播样片</h3>
+          <p>照片加音频生成对口型口播视频；免费档仅能出短样片，实时直播常驻需付费算力或商用数字人平台。</p>
+          <span class="badge badge-demo">离线样片 · 非直播</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="picker">
+    <div class="wrap">
+      <h2 class="sec-title">选品快速分析</h2>
+      <p class="sec-sub">填写产品信息，提交后由后端返回评分与建议。后端地址在部署后填入下方脚本常量。</p>
+      <div class="panel">
+        <form id="pick-form">
+          <div class="form-row">
+            <div>
+              <label for="title">产品标题</label>
+              <input id="title" name="title" type="text" placeholder="例：便携按摩颈椎仪" required />
+            </div>
+            <div>
+              <label for="category">品类</label>
+              <select id="category" name="category">
+                <option value="beauty">美妆个护</option>
+                <option value="home">家居生活</option>
+                <option value="3c">3C 数码</option>
+                <option value="apparel">服饰配饰</option>
+                <option value="health">健康保健</option>
+                <option value="other">其他</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div>
+              <label for="price">售价（美元）</label>
+              <input id="price" name="price" type="number" min="0" step="0.01" placeholder="例：29.9" />
+            </div>
+            <div>
+              <label for="margin">预估毛利（%，可选）</label>
+              <input id="margin" name="margin" type="number" min="0" max="100" step="1" placeholder="例：45" />
+            </div>
+          </div>
+          <label for="desc">卖点 / 描述</label>
+          <textarea id="desc" name="desc" placeholder="材质、功能、目标人群、差异化卖点……"></textarea>
+          <div style="margin-top:18px; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+            <button class="btn btn-primary" type="submit" id="submit-btn">生成分析</button>
+            <span class="hint">未配置后端时，页面会返回本地规则示例评分，便于先看交互效果。</span>
+          </div>
+        </form>
+        <div class="result" id="result">
+          <div class="score" id="score-line">—</div>
+          <ul id="result-list"></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <h2 class="sec-title">使用说明</h2>
+      <div class="faq-item">
+        <h4>免费方案能做哪些？</h4>
+        <p>落地页静态站、选品后端、小模型/外部 API 对接可在免费托管上跑通；漫剧与数字人仅用于离线样片验证。</p>
+      </div>
+      <div class="faq-item">
+        <h4>为什么不能免费做直播数字人？</h4>
+        <p>实时直播需要常驻 GPU 进程与稳定推流通道，免费 GPU 按请求分配、会休眠回收，不满足 7×24 在线要求。</p>
+      </div>
+      <div class="faq-item">
+        <h4>模型商用授权要注意什么？</h4>
+        <p>不同开源模型 LICENSE 不同（如 Apache 2.0、社区许可、双许可），投流商用前务必核对对应模型的授权条款。</p>
+      </div>
+      <div class="faq-item">
+        <h4>数据和 Key 放哪里？</h4>
+        <p>外部大模型 API Key 只放在后端环境变量里，不要写进前端页面或提交到公开仓库。</p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap foot">
+      <span>© 2026 Yupeng AI Studio · 演示落地页</span>
+      <span>免费额度与平台规则以各服务商后台为准</span>
+    </div>
+  </footer>
+
+  <script>
+    const BACKEND_URL = "";
+
+    const form = document.getElementById("pick-form");
+    const result = document.getElementById("result");
+    const scoreLine = document.getElementById("score-line");
+    const list = document.getElementById("result-list");
+    const submitBtn = document.getElementById("submit-btn");
+
+    function localAnalyze(data) {
+      let score = 50;
+      const notes = [];
+      const price = parseFloat(data.price) || 0;
+      const margin = parseFloat(data.margin) || 0;
+      const desc = (data.desc || "").toLowerCase();
+      if (price >= 15 && price <= 60) { score += 12; notes.push("售价区间适合投流测试客单。"); }
+      else { notes.push("售价偏离常见投流区间，建议核对定价。"); }
+      if (margin >= 35) { score += 15; notes.push("毛利空间可覆盖投放成本。"); }
+      else { notes.push("毛利偏薄，需关注广告与退货成本。"); }
+      if (desc.length > 20) { score += 10; notes.push("卖点描述较完整，可进一步提炼主图文案。"); }
+      else { notes.push("卖点信息不足，建议补充材质/人群/差异化。"); }
+      score = Math.max(5, Math.min(98, Math.round(score)));
+      return { score, notes };
+    }
+
+    function render(data) {
+      scoreLine.textContent = "综合评分 " + data.score + " / 100";
+      list.innerHTML = "";
+      (data.notes || []).forEach(function (n) {
+        const li = document.createElement("li");
+        li.textContent = n;
+        list.appendChild(li);
+      });
+      result.classList.add("show");
+    }
+
+    form.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      submitBtn.disabled = true;
+      const payload = {
+        title: document.getElementById("title").value.trim(),
+        category: document.getElementById("category").value,
+        price: document.getElementById("price").value,
+        margin: document.getElementById("margin").value,
+        desc: document.getElementById("desc").value.trim()
+      };
+      try {
+        if (BACKEND_URL) {
+          const resp = await fetch(BACKEND_URL.replace(/\/$/, "") + "/api/pick", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (!resp.ok) throw new Error("backend error");
+          const json = await resp.json();
+          render(json);
+        } else {
+          render(localAnalyze(payload));
+        }
+      } catch (err) {
+        scoreLine.textContent = "后端暂不可用";
+        list.innerHTML = "";
+        const li = document.createElement("li");
+        li.textContent = "请检查后端地址与服务状态；当前可先查看本地规则示例。";
+        list.appendChild(li);
+        result.classList.add("show");
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
