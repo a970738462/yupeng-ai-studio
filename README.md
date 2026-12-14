@@ -5,38 +5,51 @@
 ## 目录结构
 
 ```
-landing/                # 落地页静态站 → 部署到 Cloudflare Pages
-  └── index.html
-backend/                # 选品后端 → 部署到 Render 免费档
-  ├── main.py
-  ├── requirements.txt
-  └── .env.example
-hf-space/               # 开源模型工作台 → 部署到 Hugging Face Space (ZeroGPU)
-  ├── app.py
-  ├── requirements.txt
-  └── README.md
+new-chat-2/
+├── landing/                # 落地页静态站 → 部署到 Cloudflare Pages
+│   └── index.html
+├── backend/                # 选品后端 → 部署到 Render 免费档
+│   ├── main.py
+│   ├── requirements.txt
+│   └── .env.example
+├── hf-space/               # 离线渲染 Demo → 部署到 Hugging Face Space (ZeroGPU)
+│   ├── app.py
+│   ├── requirements.txt
+│   └── README.md
+└── README.md               # 本指南
 ```
 
 ## 一、部署落地页（Cloudflare Pages）
 
-1. 把 `landing/` 目录推到 GitHub 仓库（本仓库已含）。
+1. 把 `landing/` 目录推到一个 GitHub 仓库。
 2. Cloudflare 后台 → **Workers & Pages → Create → Pages → Import an existing Git repository**，选中仓库。
-3. 构建配置：构建命令 `exit 0`（纯静态），输出目录 `landing`。
+3. 构建配置：
+   - 构建命令：`exit 0`（纯静态）
+   - 输出目录：`landing`（或按仓库实际路径填写）
 4. 点 **Deploy**，完成后自动分配 `*.pages.dev` 子域。
 
 ## 二、部署选品后端（Render）
 
 1. Render Dashboard → **New → Web Service**，连接后端所在仓库。
-2. 运行时选 Python；启动命令：`uvicorn main:app --host 0.0.0.0 --port $PORT`；根目录设为 `backend/`。
+2. 运行时选 Python；启动命令填：
+   ```
+   uvicorn main:app --host 0.0.0.0 --port $PORT
+   ```
+   根目录设为 `backend/`。
 3. 计算计划选 **Free**。
 4. **Environment** 面板配置环境变量（不要把 Key 写进代码或提交仓库）：
 
-   | 变量 | 说明 | 示例 |
+   | 变量 | 说明 | 免费示例（以官方后台为准） |
    |---|---|---|
-   | `LLM_BASE_URL` | OpenAI 兼容接口地址，留空走本地规则 | `https://api.deepseek.com/v1` |
-   | `LLM_API_KEY` | 外部大模型 Key | 留空则不调用 |
-   | `LLM_MODEL` | 模型名 | `deepseek-chat` |
+   | `LLM_BASE_URL` | OpenAI 兼容接口地址，留空走本地规则 | Groq：`https://api.groq.com/openai/v1` |
+   | `LLM_API_KEY` | 外部大模型 Key，在平台控制台生成 | 留空则不调用 |
+   | `LLM_MODEL` | 模型名，在平台 Models 列表复制 | `llama-3.3-70b-versatile`（示例） |
    | `CORS_ORIGINS` | 前端地址，逗号分隔；调试可填 `*` | `https://xxx.pages.dev` |
+
+   免费通道（免信用卡、OpenAI 兼容，额度以各后台为准）：
+   - **Groq**（主选，快）：`console.groq.com/keys` 取 Key；免费层约 30 次/分、1000 次/日/模型。
+   - **OpenRouter**（备选，多模型 `:free`）：`openrouter.ai/keys` 取 Key；免费约 20 次/分、50 次/日。
+   - 不接模型：三项留空，后端用本地规则打分兜底。
 
 5. 部署后访问 `https://你的服务.onrender.com/health` 检查状态。
 6. 回到 `landing/index.html`，把脚本里的 `BACKEND_URL` 改成后端地址，重新部署 Pages。
@@ -47,17 +60,18 @@ hf-space/               # 开源模型工作台 → 部署到 Hugging Face Space
 
 1. HF → **New Space** → SDK 选 **Gradio** → 硬件选 **ZeroGPU**。
 2. 上传 `hf-space/` 内 `app.py`、`requirements.txt`。
-3. 构建完成后 **Restart**，通过 Space 子域访问；首次进对话/出图 Tab 会下载权重。
-4. 数字人、视频模型为接入位，见 `hf-space/README.md` 与 `app.py` 内 TODO 注释。
+3. 构建完成后 **Restart**，通过 Space 子域访问；首次进对话/出图/视频 Tab 会下载权重。
+4. 数字人为接入位，见 `hf-space/README.md` 与 `app.py` 内 TODO 注释。
 
 ### 已接入的开源模型
 
-| Tab | 模型 ID | 用途 | 显存参考 | 许可 |
+| Tab | 模型 / 服务 | 用途 | 显存/资源参考 | 许可 |
 |---|---|---|---|---|
 | 对话助手 | `Qwen/Qwen2.5-1.5B-Instruct` | 选品/内容对话 | BF16 约 3GB | Apache-2.0 |
 | 漫剧关键帧 | `black-forest-labs/FLUX.1-schnell` | 文生图、分镜首帧 | 约 12GB | Apache-2.0 |
+| 漫剧片段 | `Lightricks/LTX-Video` | 轻量文生视频短样片 | 480p 短片段 | LTX 社区许可，商用前核对 |
+| AI 配音 | edge-tts（在线语音） | 中文/多语种 TTS 出 MP3 | CPU 可跑 | 在线服务条款，商用前核对 |
 | 数字人口播 | SadTalker（接入位） | 照片+音频对口型 | 最低 4GB | 见仓库 LICENSE |
-| 漫剧片段 | 轻量视频模型（接入位） | 文生/图生视频 | 480p 轻量版 8GB 起 | 见仓库 LICENSE |
 
 > 图像模型省显存切换：编辑 `app.py` 顶部 `IMAGE_MODEL_ID`，可改为 `stabilityai/sdxl-turbo`（6~8GB，许可为 Stability RAIL，商用前核对）。
 
@@ -67,9 +81,13 @@ Render 免费档内存 512MB，不在进程内直接加载权重。后端接开�
 
 ## 四、绑定免费域名
 
-1. 申请域名：**eu.org**（`nic.eu.org` 注册 Contact Handle → 邮箱验证 → 提交域名与 NS，人工审核约 1–7 天）；或 **is-a.dev**（fork `github.com/is-a-dev/register`，在 `domains/` 加配置文件提 PR）。
+1. 申请域名：
+   - **eu.org**：`nic.eu.org` 注册 Contact Handle → 邮箱验证 → 提交域名与 NS（人工审核约 1–7 天）。
+   - **is-a.dev**：fork `github.com/is-a-dev/register`，在 `domains/` 加配置文件提 PR。
 2. DNS 托管放 Cloudflare 免费版：**Add site** → 选 **Free** 计划，拿到两个 nameserver 填入域名注册商处。
-3. Cloudflare 状态变 **Active** 后，在 **DNS** 加记录：指向 Pages 的 CNAME → `xxx.pages.dev`；指向 Render 的 CNAME → Render 后台地址。
+3. Cloudflare 状态变 **Active** 后，在 **DNS** 加记录：
+   - 指向 Pages：CNAME → `xxx.pages.dev`
+   - 指向 Render：CNAME → Render 后台给出的地址
 4. 回到 Pages / Render 的 **Custom Domains** 填入域名，完成校验。
 
 ## 五、免费额度与限制（以各平台后台为准）
@@ -89,3 +107,8 @@ Render 免费档内存 512MB，不在进程内直接加载权重。后端接开�
 - 开源模型授权不同：Wan2.1 为 Apache 2.0；HunyuanVideo 为腾讯社区许可；LTX 为双许可。投流商用前核对对应仓库 LICENSE。
 - API Key、密钥只放后端环境变量，不要进前端页面或公开仓库。
 - 免费服务可能随时调整额度、休眠或回收，重要数据定期备份。
+
+## 七、后续扩展方向
+
+- 样片流程跑通后，漫剧/数字人量产可改为**按时计费的付费 GPU**（如按需租 24GB 级显卡，不用常开）。
+- 选品后端稳定后，再升级到常驻后端或独立 VPS。
