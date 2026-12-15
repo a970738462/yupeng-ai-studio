@@ -83,6 +83,8 @@
     .badge { display: inline-block; font-size: 12px; padding: 3px 10px; border-radius: 999px; margin-top: 12px; }
     .badge-free { background: rgba(52, 211, 153, 0.15); color: var(--ok); }
     .badge-demo { background: rgba(251, 191, 36, 0.15); color: var(--warn); }
+    .card .card-link { margin-top: 14px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--accent-2); }
+    .card .card-link:hover { text-decoration: underline; }
 
     .panel { background: var(--bg-soft); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; }
     .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
@@ -151,8 +153,9 @@
         <div class="card">
           <div class="icon">🎞️</div>
           <h3>AI 漫剧片段</h3>
-          <p>文生视频 / 图生视频样片流程，使用轻量开源模型在免费 GPU 额度内出短片段，用于验证分镜与提示词。</p>
+          <p>文生视频 / 图生视频 / 首尾帧出片，跳转官方即梦 AI 生成短片段，用于验证分镜与提示词；本站不托管视频算力。</p>
           <span class="badge badge-demo">离线样片 · 非量产</span>
+          <a class="card-link" href="https://jimeng.jianying.com/ai-tool/home" target="_blank" rel="noopener">打开即梦 AI 生成 →</a>
         </div>
         <div class="card">
           <div class="icon">🧑‍🎤</div>
@@ -218,6 +221,10 @@
       <div class="faq-item">
         <h4>免费方案能做哪些？</h4>
         <p>落地页静态站、选品后端、小模型/外部 API 对接可在免费托管上跑通；漫剧与数字人仅用于离线样片验证。</p>
+      </div>
+      <div class="faq-item">
+        <h4>漫剧 / 数字人素材在哪里生成？</h4>
+        <p>通过页面外链跳转到官方工具站（如即梦 AI）生成视频素材，本站不托管视频算力；免费额度、分辨率、水印与商用授权以对应官方后台为准。</p>
       </div>
       <div class="faq-item">
         <h4>为什么不能免费做直播数字人？</h4>
