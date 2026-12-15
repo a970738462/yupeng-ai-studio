@@ -5,4 +5,6 @@ diffusers==0.32.2
 safetensors==0.4.5
 huggingface_hub==0.27.1
 edge-tts>=7.0.0
+pydub>=0.25.1
 # torch / CUDA 由 Space 基础镜像提供，不在此写死版本
+# 备注：pydub 合并多段配音依赖系统 ffmpeg；XTTS-v2 本地音色克隆为 CPML 非商用样片预留，未列入默认依赖。
