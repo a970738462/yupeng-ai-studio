@@ -52,6 +52,13 @@ new-chat-2/
    - **OpenRouter（备选，海外多模型 `:free`）**：`openrouter.ai/keys` 取 Key；部分网络/代理出口会被风控拒绝注册，以页面提示为准。
    - **Groq（备选，快）**：`console.groq.com/keys`；当前网络实测控制台与 API 均 403，仅在网络可达时使用。
    - 不接模型：三项留空，后端用本地规则打分兜底。
+
+   **免浏览器登录的配置方式（API Token）**：若后台浏览器登录受阻（如 Google 登录网络不通），可在能登录 CF 的设备生成一个 Token，用 API 一次性写入，无需在浏览器里逐项填写：
+   - CF 后台 → 右上头像 → **My Profile → API Tokens → Create Token**，权限选 **Account → Cloudflare Pages → Edit（Write）**。
+   - 生成后把 Token 提供给配置方；Token 不进仓库、不进前端页面。
+   - 写入端点（备查；Account ID `a252221c3eacd8388fc3aba969218d1e`，项目 `yupeng-ai-studio`）：
+     - 环境变量：`PATCH /accounts/{account_id}/pages/projects/{project_name}`，写入 `deployment_configs.production.env_vars`；Key 类用 `secret_text`，普通值用 `plain_text`；删除变量把值设为 `null`。
+     - 自定义域名：`POST /accounts/{account_id}/pages/projects/{project_name}/domains`，body `{"name": "子域"}`。
 3. 部署后校验：
    - `GET https://你的站点.pages.dev/health` 返回 `{"status":"ok","llm_configured":...}`。
    - `POST https://你的站点.pages.dev/api/pick` 返回评分与建议。
@@ -88,15 +95,28 @@ new-chat-2/
 
 Pages Function 不在进程内加载权重。后端接开源模型走 HTTP：在有 GPU 的机器上跑 llama.cpp / vLLM / Ollama 开放接口，把 `LLM_BASE_URL` 指向该兼容端点即可。
 
-## 四、绑定免费域名
+## 四、绑定免费自定义域名
 
-1. 申请域名：
-   - **eu.org**：`nic.eu.org` 注册 Contact Handle → 邮箱验证 → 提交域名与 NS（人工审核约 1–7 天）。
-   - **is-a.dev**：fork `github.com/is-a-dev/register`，在 `domains/` 加配置文件提 PR。
-2. DNS 托管放 Cloudflare 免费版：**Add site** → 选 **Free** 计划，拿到两个 nameserver 填入域名注册商处。
-3. Cloudflare 状态变 **Active** 后，在 **DNS** 加记录：
-   - 指向 Pages 站点：CNAME → `xxx.pages.dev`
-4. 回到 Pages 项目的 **Custom Domains** 填入域名，完成校验。
+> 当前站点已可通过免费子域 `yupeng-ai-studio.pages.dev` 访问；自定义域名仅为品牌化可选项。
+
+### 绑定规则（官方）
+- **子域名**：不必把域名加入 CF zone。**先**在 Pages 项目 **Custom domains** 添加该域名，**再**到域名 DNS 提供商加 CNAME → `<project>.pages.dev`；顺序反过来会返回 522。
+- **根域（apex）**：必须是同一 CF 账号下托管的 zone（NS 指向 CF），不能用外部 DNS 的 CNAME。
+- 证书由 CF 自动签发；部分免费子域服务上 CNAME 记录不能与其他记录（TXT/A/MX）共存。
+
+### 免费子域候选（2026-12，可用性以各站后台为准）
+| 候选 | 申请方式 | 特点 / 风险 |
+|---|---|---|
+| `*.is-a.dev` | fork `github.com/is-a-dev/register`，在 `domains/` 加 JSON 提 PR | 永久免费、可 CNAME；根名须与软件开发相关，维护者会拒敷衍或 AI 生成申请；CNAME 不可与其他记录共存 |
+| `*.is-a-dev.site` | 官网面板申请 | HTTPS 自带、约 30 秒上线，可指向 CF Pages；具体条款以后台为准 |
+| `*.duckdns.org` | DuckDNS 面板/API | 面向家庭服务器 IP，不适合品牌站 |
+| `*.eu.org` | `nic.eu.org` 提交，人工审核 1–7 天 | 周期长，小型商业站点可能被拒 |
+| `*.js.org` | 申请 PR | 仅限内容与 JavaScript 明确相关 |
+
+### 步骤
+1. 选定一个免费子域，在其 DNS 侧配置 CNAME → `yupeng-ai-studio.pages.dev`。
+2. 在 Pages 项目 **Custom domains** 添加该域名（后台手动，或用第二章的 API Token 调 `.../domains`）。
+3. 等待状态变 **Active**、证书签发完成；`pages.dev` 地址可保留，需要时再配置跳转。
 
 ## 五、免费额度与限制（以各平台后台为准）
 
