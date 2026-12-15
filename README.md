@@ -6,13 +6,17 @@
 
 ```
 new-chat-2/
-├── landing/                # 落地页静态站 → 部署到 Cloudflare Pages
+├── landing/                # 落地页静态站 → Cloudflare Pages
 │   └── index.html
-├── backend/                # 选品后端 → 部署到 Render 免费档
+├── functions/              # 选品后端（免卡 Pages Functions）→ 与落地页同站 /api/*
+│   ├── health.js           # GET /health
+│   ├── api/pick.js         # POST /api/pick
+│   └── _lib/pick.js        # 规则打分 + 可选外部 LLM
+├── backend/                # 备选 Python FastAPI 参考实现（Render 等容器平台用）
 │   ├── main.py
 │   ├── requirements.txt
 │   └── .env.example
-├── hf-space/               # 离线渲染 Demo → 部署到 Hugging Face Space (ZeroGPU)
+├── hf-space/               # 离线渲染 Demo → HF Space (ZeroGPU，待账号达标)
 │   ├── app.py
 │   ├── requirements.txt
 │   └── README.md
@@ -28,33 +32,31 @@ new-chat-2/
    - 输出目录：`landing`（或按仓库实际路径填写）
 4. 点 **Deploy**，完成后自动分配 `*.pages.dev` 子域。
 
-## 二、部署选品后端（Render）
+## 二、部署选品后端（Cloudflare Pages Functions，免卡）
 
-1. Render Dashboard → **New → Web Service**，连接后端所在仓库。
-2. 运行时选 Python；启动命令填：
-   ```
-   uvicorn main:app --host 0.0.0.0 --port $PORT
-   ```
-   根目录设为 `backend/`。
-3. 计算计划选 **Free**。
-4. **Environment** 面板配置环境变量（不要把 Key 写进代码或提交仓库）：
+> 选型说明：Render / Koyeb / Railway / Fly / Cloud Run 新账号普遍要求绑卡或预授权；Vercel Hobby 免费档仅限个人用途、不可商用。因此选品后端用与落地页同站的 **Pages Functions**（JS 运行时），免新平台、免绑卡、同域无跨域问题。`backend/` 下的 Python FastAPI 仅作为容器平台备选参考。
+
+1. 落地页 Pages 项目已连接仓库后，`functions/` 目录会被自动识别为接口：
+   - `functions/health.js` → `GET /health`
+   - `functions/api/pick.js` → `POST /api/pick`
+2. 如需接外部大模型，在 Pages 项目 **Settings → Environment Variables** 配置（不要把 Key 写进代码或提交仓库）：
 
    | 变量 | 说明 | 免费示例（以官方后台为准） |
    |---|---|---|
    | `LLM_BASE_URL` | OpenAI 兼容接口地址，留空走本地规则 | Groq：`https://api.groq.com/openai/v1` |
    | `LLM_API_KEY` | 外部大模型 Key，在平台控制台生成 | 留空则不调用 |
    | `LLM_MODEL` | 模型名，在平台 Models 列表复制 | `llama-3.3-70b-versatile`（示例） |
-   | `CORS_ORIGINS` | 前端地址，逗号分隔；调试可填 `*` | `https://xxx.pages.dev` |
 
-   免费通道（免信用卡、OpenAI 兼容，额度以各后台为准）：
-   - **Groq**（主选，快）：`console.groq.com/keys` 取 Key；免费层约 30 次/分、1000 次/日/模型。
-   - **OpenRouter**（备选，多模型 `:free`）：`openrouter.ai/keys` 取 Key；免费约 20 次/分、50 次/日。
+   免费通道（OpenAI 兼容，额度以各后台为准）：
+   - **Groq**（主选，快）：`console.groq.com/keys` 取 Key。
+   - **OpenRouter**（备选，多模型 `:free`）：`openrouter.ai/keys` 取 Key。
    - 不接模型：三项留空，后端用本地规则打分兜底。
+3. 部署后校验：
+   - `GET https://你的站点.pages.dev/health` 返回 `{"status":"ok","llm_configured":...}`。
+   - `POST https://你的站点.pages.dev/api/pick` 返回评分与建议。
+4. 前端默认调用同站相对路径 `/api/pick`；`landing/index.html` 里 `BACKEND_URL` 留空即可，另接外部后端时再填其地址。
 
-5. 部署后访问 `https://你的服务.onrender.com/health` 检查状态。
-6. 回到 `landing/index.html`，把脚本里的 `BACKEND_URL` 改成后端地址，重新部署 Pages。
-
-> Render 免费档：空闲 15 分钟休眠，下次请求唤醒（约 60 秒冷启动）；带宽与实例小时数有月度上限，不建议用于生产。
+> Pages Functions 按请求执行、无常驻进程；规则打分与外部 API 调用均可承载，不适合在函数内加载开源模型权重。
 
 ## 三、部署开源模型工作台（Hugging Face Space）
 
@@ -83,7 +85,7 @@ new-chat-2/
 
 ### 后端接开源模型的路线
 
-Render 免费档内存 512MB，不在进程内直接加载权重。后端接开源模型走 HTTP：在有 GPU 的机器上跑 llama.cpp / vLLM / Ollama 开放接口，把后端 `LLM_BASE_URL` 指向该兼容端点即可。
+Pages Function 不在进程内加载权重。后端接开源模型走 HTTP：在有 GPU 的机器上跑 llama.cpp / vLLM / Ollama 开放接口，把 `LLM_BASE_URL` 指向该兼容端点即可。
 
 ## 四、绑定免费域名
 
@@ -92,19 +94,18 @@ Render 免费档内存 512MB，不在进程内直接加载权重。后端接开�
    - **is-a.dev**：fork `github.com/is-a-dev/register`，在 `domains/` 加配置文件提 PR。
 2. DNS 托管放 Cloudflare 免费版：**Add site** → 选 **Free** 计划，拿到两个 nameserver 填入域名注册商处。
 3. Cloudflare 状态变 **Active** 后，在 **DNS** 加记录：
-   - 指向 Pages：CNAME → `xxx.pages.dev`
-   - 指向 Render：CNAME → Render 后台给出的地址
-4. 回到 Pages / Render 的 **Custom Domains** 填入域名，完成校验。
+   - 指向 Pages 站点：CNAME → `xxx.pages.dev`
+4. 回到 Pages 项目的 **Custom Domains** 填入域名，完成校验。
 
 ## 五、免费额度与限制（以各平台后台为准）
 
 | 能力 | 免费是否可做 | 说明 |
 |---|---|---|
 | 落地页静态站 | ✅ | Cloudflare Pages 免费带宽 |
-| 选品后端 / 接外部 API | ✅ | Render 免费档：512MB / 共享 CPU，空闲 15 分钟休眠、月 750 实例小时，免信用卡 |
+| 选品后端 / 接外部 API | ✅ | Cloudflare Pages Functions，按请求执行、免绑卡；规则打分与外部 API 调用均可承载 |
 | 开源对话 LLM（1.5B） | ⚠️ 受限 | 满 30 天 + 邮箱验证后，可在 2 个 ZeroGPU Gradio Space 上跑 Qwen2.5-1.5B；新账号当前不可建 |
 | 开源文生图（关键帧） | ⚠️ 受限 | 同上 ZeroGPU 额度内跑 FLUX.1-schnell / SDXL-Turbo；免费共享 GPU 有配额与排队 |
-| 选品小模型后端本地推理 | ⚠️ | Render 免费档跑不动权重，需另备算力机或走外部免费 API |
+| 后端内加载开源模型权重 | ❌ | Pages Function 内存/执行时长受限，跑不动权重；需另备算力机或走外部免费 API |
 | 漫剧/数字人离线短样片 | ⚠️ | 免费 GPU 额度有限、会话制，不能量产 |
 | 7×24 直播数字人 | ❌ | 需常驻 GPU + 推流通道，免费档不具备 |
 | 自托管开源大模型常驻线上服务 | ❌ | 免费无常驻 GPU；可行替代为本机 Ollama/llama.cpp、Colab/Kaggle 临时会话，或付费按需 GPU |
