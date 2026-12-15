@@ -242,6 +242,8 @@
   </footer>
 
   <script>
+    // ===== 后端地址：留空表示调用同站 Cloudflare Pages Function（/api/pick）；
+    // 如另接外部后端，填其地址，例如 https://your-backend.example.com =====
     const BACKEND_URL = "";
 
     const form = document.getElementById("pick-form");
@@ -251,6 +253,7 @@
     const submitBtn = document.getElementById("submit-btn");
 
     function localAnalyze(data) {
+      // 无后端时的本地规则示例，仅用于演示交互，不代表真实选品结论
       let score = 50;
       const notes = [];
       const price = parseFloat(data.price) || 0;
@@ -288,25 +291,18 @@
         desc: document.getElementById("desc").value.trim()
       };
       try {
-        if (BACKEND_URL) {
-          const resp = await fetch(BACKEND_URL.replace(/\/$/, "") + "/api/pick", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload)
-          });
-          if (!resp.ok) throw new Error("backend error");
-          const json = await resp.json();
-          render(json);
-        } else {
-          render(localAnalyze(payload));
-        }
+        const base = BACKEND_URL || "";
+        const resp = await fetch(base.replace(/\/$/, "") + "/api/pick", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (!resp.ok) throw new Error("backend error");
+        const json = await resp.json();
+        render(json);
       } catch (err) {
-        scoreLine.textContent = "后端暂不可用";
-        list.innerHTML = "";
-        const li = document.createElement("li");
-        li.textContent = "请检查后端地址与服务状态；当前可先查看本地规则示例。";
-        list.appendChild(li);
-        result.classList.add("show");
+        // 后端不可用时回退本地规则示例，保证页面交互可用
+        render(localAnalyze(payload));
       } finally {
         submitBtn.disabled = false;
       }
