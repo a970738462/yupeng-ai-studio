@@ -43,13 +43,14 @@ new-chat-2/
 
    | 变量 | 说明 | 免费示例（以官方后台为准） |
    |---|---|---|
-   | `LLM_BASE_URL` | OpenAI 兼容接口地址，留空走本地规则 | Groq：`https://api.groq.com/openai/v1` |
+   | `LLM_BASE_URL` | OpenAI 兼容接口地址，留空走本地规则 | 硅基流动：`https://api.siliconflow.cn/v1` |
    | `LLM_API_KEY` | 外部大模型 Key，在平台控制台生成 | 留空则不调用 |
-   | `LLM_MODEL` | 模型名，在平台 Models 列表复制 | `llama-3.3-70b-versatile`（示例） |
+   | `LLM_MODEL` | 模型名，在平台 Models 列表复制免费条目 | `Qwen/Qwen2.5-7B-Instruct`（示例） |
 
-   免费通道（OpenAI 兼容，额度以各后台为准）：
-   - **Groq**（主选，快）：`console.groq.com/keys` 取 Key。
-   - **OpenRouter**（备选，多模型 `:free`）：`openrouter.ai/keys` 取 Key。
+   免费通道（OpenAI 兼容，额度/免费模型/限速以后台为准）：
+   - **硅基流动（主选，当前网络实测可达）**：`cloud.siliconflow.cn` 手机号注册 → API Keys 取 Key；≤9B 开源模型长期免费，新用户另有赠金，未实名会限速。产品分析信息会经国内云端。
+   - **OpenRouter（备选，海外多模型 `:free`）**：`openrouter.ai/keys` 取 Key；部分网络/代理出口会被风控拒绝注册，以页面提示为准。
+   - **Groq（备选，快）**：`console.groq.com/keys`；当前网络实测控制台与 API 均 403，仅在网络可达时使用。
    - 不接模型：三项留空，后端用本地规则打分兜底。
 3. 部署后校验：
    - `GET https://你的站点.pages.dev/health` 返回 `{"status":"ok","llm_configured":...}`。
