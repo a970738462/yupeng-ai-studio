@@ -6,15 +6,19 @@ HF Space 开源模型工作台（ZeroGPU / Gradio）
   2. 漫剧关键帧：black-forest-labs/FLUX.1-schnell（Apache-2.0，文生图）
      —— 显存紧张时可切换为 stabilityai/sdxl-turbo（6~8GB，许可见其 RAIL）
   3. 漫剧片段：Lightricks/LTX-Video（轻量开源文生视频，短样片）
-  4. AI 配音：edge-tts（中文/多语种 TTS，CPU 可跑，调在线语音服务）
+  4. AI 配音：
+     - edge-tts（中文/多语种 TTS，CPU 可跑，调在线语音服务，免费兜底）
+     - 外部 OpenAI 兼容 TTS API（环境变量配置，未配置则回退说明）
 
 保留接入位（重模型，免费额度仅适合短样片）：
   5. 数字人口播：SadTalker 照片+音频对口型
+  6. 本地音色克隆 XTTS-v2：CPML 非商用样片预留，未列入默认依赖
 
 注意：ZeroGPU 按请求分配、有每日时长配额；本 Space 不能做 7×24 直播数字人。
 """
 
 import os
+import re
 import tempfile
 import torch
 import gradio as gr
@@ -36,6 +40,18 @@ VOICE_CHOICES = [
     "en-US-JennyNeural",      # 女 · 英文
     "en-US-GuyNeural",        # 男 · 英文
 ]
+
+# 漫剧角色默认音色：S1 女声 / S2 男声；旁白用下拉所选音色
+ROLE_VOICE = {
+    "S1": "zh-CN-XiaoxiaoNeural",
+    "S2": "zh-CN-YunxiNeural",
+}
+
+# 外部 OpenAI 兼容 TTS（Space 环境变量配置；未配置完整时该通道不可用，回退提示）
+TTS_BASE_URL = os.environ.get("TTS_BASE_URL", "").strip()
+TTS_API_KEY = os.environ.get("TTS_API_KEY", "").strip()
+TTS_MODEL = os.environ.get("TTS_MODEL", "").strip()
+TTS_VOICE = os.environ.get("TTS_VOICE", "").strip()
 
 _DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 _CACHE = {}
@@ -167,17 +183,122 @@ def render_video(prompt, resolution, seconds, steps, seed):
         return None, f"视频模型加载或推理失败：{type(e).__name__}: {e}"
 
 
-# ===== 4. AI 配音（edge-tts，CPU 可跑）=====
-def tts_speech(text, voice, rate):
+# ===== 4. AI 配音（漫剧旁白 / 角色对白）=====
+def _parse_script(text):
+    """把漫剧对白脚本切成 [(role, text), ...]。
+    支持 [S1]、[S2]、[旁白] 标注；无标注按整段旁白处理。"""
+    text = (text or "").strip()
+    if not text:
+        return []
+
+    def _clean(role, s):
+        s = s.strip()
+        if role == "旁白":
+            s = re.sub(r"^旁白[:：]\s*", "", s)
+        return s.strip()
+
+    parts = re.split(r"\[(S1|S2|旁白)\]", text)
+    segments = []
+    if len(parts) == 1:
+        segments.append(("旁白", _clean("旁白", parts[0])))
+    else:
+        lead = parts[0].strip()
+        if lead:
+            segments.append(("旁白", _clean("旁白", lead)))
+        for i in range(1, len(parts) - 1, 2):
+            role = parts[i]
+            seg = _clean(role, parts[i + 1])
+            if seg:
+                segments.append((role, seg))
+    return [(r, t) for r, t in segments if t]
+
+
+def _edge_segment(idx, text, voice, rate):
+    import edge_tts
+
+    seg_path = os.path.join(tempfile.gettempdir(), f"edge_seg_{idx}.mp3")
+    communicate = edge_tts.Communicate(text, voice, rate=rate)
+    communicate.save_sync(seg_path)
+    return seg_path
+
+
+def _merge_mp3(paths, out_path):
+    """合并多段 MP3；pydub/ffmpeg 不可用时回退返回首段。"""
+    try:
+        from pydub import AudioSegment
+
+        combined = AudioSegment.empty()
+        for p in paths:
+            combined += AudioSegment.from_mp3(p)
+        combined.export(out_path, format="mp3")
+        return out_path, None
+    except Exception as e:
+        return paths[0], f"多段合并失败（缺 ffmpeg/pydub），仅保留首段：{type(e).__name__}"
+
+
+def _api_speech(text, out_path):
+    """OpenAI 兼容 /audio/speech；返回 (path, error)。"""
+    import json
+    import urllib.request
+
+    if not (TTS_BASE_URL and TTS_API_KEY and TTS_MODEL):
+        return None, "外部 TTS API 未配置完整（需 TTS_BASE_URL / TTS_API_KEY / TTS_MODEL）。"
+    body = {
+        "model": TTS_MODEL,
+        "input": text,
+        "voice": TTS_VOICE or "default",
+        "response_format": "mp3",
+    }
+    req = urllib.request.Request(
+        TTS_BASE_URL.rstrip("/") + "/audio/speech",
+        data=json.dumps(body).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {TTS_API_KEY}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        data = resp.read()
+    with open(out_path, "wb") as f:
+        f.write(data)
+    return out_path, None
+
+
+def tts_speech(text, channel, voice, rate):
     if not text.strip():
         return None, "请输入要配音的文本。"
     try:
-        import edge_tts
+        segments = _parse_script(text)
 
-        out_path = os.path.join(tempfile.gettempdir(), "tts_voice.mp3")
-        communicate = edge_tts.Communicate(text, voice, rate=rate)
-        communicate.save_sync(out_path)
-        return out_path, f"已用 {voice} 生成配音（语速 {rate}）。"
+        if channel == "外部 TTS API":
+            out_path = os.path.join(tempfile.gettempdir(), "tts_api.mp3")
+            plain = " ".join(t for _, t in segments)
+            res, err = _api_speech(plain, out_path)
+            if res:
+                return res, f"外部 TTS API 模型 {TTS_MODEL}，已生成配音。"
+            return None, err
+
+        # edge-tts 通道：按角色分配音色
+        paths = []
+        for idx, (role, seg) in enumerate(segments):
+            v = ROLE_VOICE.get(role, voice)
+            paths.append(_edge_segment(idx, seg, v, rate))
+
+        out_path = os.path.join(tempfile.gettempdir(), "tts_edge.mp3")
+        if len(paths) == 1:
+            import shutil
+
+            shutil.copy(paths[0], out_path)
+            warn = None
+        else:
+            out_path, warn = _merge_mp3(paths, out_path)
+
+        roles = "/".join(sorted({r for r, _ in segments}))
+        msg = f"edge-tts 生成 {len(segments)} 段（角色：{roles}），语速 {rate}。"
+        if warn:
+            msg += " " + warn
+        return out_path, msg
     except Exception as e:
         return None, f"配音生成失败：{type(e).__name__}: {e}"
 
@@ -262,15 +383,26 @@ with gr.Blocks(title="开源 AI 内容工作台") as demo:
 
     # --- Tab 4：AI 配音 ---
     with gr.Tab("AI 配音"):
-        gr.Markdown("edge-tts 在线语音合成，CPU 可跑；选中文/多语种音色，生成 MP3。")
-        tts_text = gr.Textbox(label="配音文本", lines=4, placeholder="把漫剧旁白或口播文案贴在这里……")
+        gr.Markdown(
+            "漫剧配音：**edge-tts** 免费在线合成（CPU 可跑，支持 `[S1]`/`[S2]` 角色对白）；"
+            "**外部 TTS API** 为 OpenAI 兼容通道，需在 Space 环境变量配置 "
+            "`TTS_BASE_URL` / `TTS_API_KEY` / `TTS_MODEL`（可选 `TTS_VOICE`）。"
+        )
+        tts_channel = gr.Radio(
+            ["edge-tts", "外部 TTS API"], value="edge-tts", label="配音通道"
+        )
+        tts_text = gr.Textbox(
+            label="配音文本（旁白或对白脚本）",
+            lines=4,
+            placeholder="旁白：夜晚，少女站在天台望向城市灯火。\n[S1] 你终于来了。\n[S2] 我以为你不会等我。",
+        )
         with gr.Row():
-            tts_voice = gr.Dropdown(VOICE_CHOICES, value=VOICE_CHOICES[0], label="音色")
+            tts_voice = gr.Dropdown(VOICE_CHOICES, value=VOICE_CHOICES[0], label="旁白/默认音色")
             tts_rate = gr.Dropdown(["-20%", "-10%", "+0%", "+10%", "+20%"], value="+0%", label="语速")
         tts_btn = gr.Button("生成配音", variant="primary")
         tts_out = gr.Audio(label="配音结果", type="filepath")
         tts_msg = gr.Textbox(label="状态", lines=2)
-        tts_btn.click(tts_speech, [tts_text, tts_voice, tts_rate], [tts_out, tts_msg])
+        tts_btn.click(tts_speech, [tts_text, tts_channel, tts_voice, tts_rate], [tts_out, tts_msg])
 
     # --- Tab 5：数字人口播 ---
     with gr.Tab("数字人口播"):
@@ -297,6 +429,8 @@ with gr.Blocks(title="开源 AI 内容工作台") as demo:
         "- 图像 FLUX.1-schnell：约 12GB 显存；省显存可在代码顶部切到 SDXL-Turbo（6~8GB）。\n"
         "- 视频 LTX-Video：短片段、480p；长片段/720p 与 14B+ 模型免费额度跑不动。\n"
         "- 配音 edge-tts 为在线语音服务，非本地权重模型；商用前核对其使用条款。\n"
+        "- 外部 TTS API 密钥只放 Space Secrets/环境变量，不进前端与公开仓库。\n"
+        "- 本地音色克隆候选 XTTS-v2 为 CPML 非商用许可，仅作样片预留；商用前核对各模型 LICENSE。\n"
         "- 数字人/视频：免费额度仅够短样片；商用前核对各模型 LICENSE。"
     )
 
